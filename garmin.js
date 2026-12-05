@@ -10,13 +10,38 @@ const PROXY_HEADERS = PROXY_URL ? { 'X-Proxy-Secret': process.env.GARMIN_PROXY_S
 let cachedToken = null;
 let tokenExpiresAt = 0;
 
+/**
+ * fetch() wrapper whose network errors name the host and cause (e.g. ETIMEDOUT).
+ */
+async function fetchWithContext(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    const cause = err.cause?.code || err.cause?.message || err.message;
+    throw new Error(`Request to ${new URL(url).host} failed: ${cause}`);
+  }
+}
+
+/**
+ * Returns the JWT's `exp` claim in ms, or 24 hours from now if it can't be read.
+ */
+function getJwtExpiry(token) {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (payload.exp) return payload.exp * 1000;
+  } catch {
+    // Not a decodable JWT; fall through to the default
+  }
+  return Date.now() + 86400 * 1000;
+}
+
 async function getAccessToken() {
   // Reuse token if it has at least 5 minutes of life left
   if (cachedToken && Date.now() < tokenExpiresAt - 5 * 60 * 1000) {
     return cachedToken;
   }
 
-  const res = await fetch(TOKEN_URL, {
+  const res = await fetchWithContext(TOKEN_URL, {
     method: 'POST',
     // Through the proxy, the Worker holds the API key
     headers: PROXY_URL
@@ -29,11 +54,13 @@ async function getAccessToken() {
     throw new Error(`Garmin token exchange failed (${res.status}): ${errText}`);
   }
 
-  const data = await res.json();
+  // Garmin returns the bare JWT as text; also accept an { access_token, expires_in } object
+  const body = (await res.text()).trim();
+  const data = body.startsWith('{') ? JSON.parse(body) : { access_token: body };
   cachedToken = data.access_token;
-  // Tokens last 24 hours (86400s) unless expires_in specifies shorter
-  const expiresInSec = data.expires_in || 86400;
-  tokenExpiresAt = Date.now() + expiresInSec * 1000;
+  tokenExpiresAt = data.expires_in
+    ? Date.now() + data.expires_in * 1000
+    : getJwtExpiry(cachedToken);
 
   return cachedToken;
 }
@@ -43,7 +70,7 @@ async function getAccessToken() {
  */
 export async function garminGet(path) {
   const token = await getAccessToken();
-  const res = await fetch(`${GARMIN_BASE_URL}${path}`, {
+  const res = await fetchWithContext(`${GARMIN_BASE_URL}${path}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
