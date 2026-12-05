@@ -1,5 +1,7 @@
 const GARMIN_BASE_URL = 'https://personal.connectapi.garmin.com';
-const TOKEN_URL = `${GARMIN_BASE_URL}/personalapitoken-service/personal-api/personal-api-key/token`;
+const TOKEN_URL =
+  process.env.GARMIN_TOKEN_PROXY_URL ||
+  `${GARMIN_BASE_URL}/personalapitoken-service/personal-api/personal-api-key/token`;
 
 let cachedToken = null;
 let tokenExpiresAt = 0;
