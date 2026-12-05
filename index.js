@@ -65,7 +65,8 @@ app.post('/telegram/webhook', async (req, res) => {
       const summaries = await garminGet(
         `/usersummary-service/v2/dailysummaries?startDate=${today}&endDate=${today}`
       );
-      const s = Array.isArray(summaries) ? summaries[0] : summaries;
+      // Response is { data: [summary, ...] }, one entry per day in the range
+      const s = summaries?.data?.[0];
       if (!s) {
         await sendTelegramMessage(chatId, `No summary synced yet for ${today}.`);
         return;
@@ -74,21 +75,21 @@ app.post('/telegram/webhook', async (req, res) => {
         chatId,
         [
           `<b>Daily Summary (${today})</b>`,
-          `• Steps: <b>${s.totalSteps ?? 'N/A'}</b> / ${s.dailyStepGoal ?? '-'}`,
-          `• Resting HR: <b>${s.restingHeartRate ?? 'N/A'} bpm</b>`,
-          `• Avg Stress: <b>${s.averageStressLevel ?? 'N/A'}</b>`,
-          `• Body Battery: <b>${s.bodyBatteryLowestValue ?? '-'} – ${s.bodyBatteryHighestValue ?? '-'}</b>`,
+          `• Steps: <b>${s.movement?.steps?.value ?? 'N/A'}</b> / ${s.movement?.steps?.goal ?? '-'}`,
+          `• Resting HR: <b>${s.heartRate?.restingValue ?? 'N/A'} bpm</b>`,
+          `• Avg Stress: <b>${s.stress?.avgLevel ?? 'N/A'}</b>`,
+          `• Body Battery: <b>${s.bodyBattery?.minValue ?? '-'} – ${s.bodyBattery?.maxValue ?? '-'}</b>`,
         ].join('\n')
       );
     } else if (command === '/sleep') {
       const sleep = await garminGet(`/sleep-service/sleep/dailySleep?date=${today}`);
-      const dto = sleep?.dailySleepDTO;
-      if (!dto) {
+      // Days without sleep data come back with every field set to null
+      if (!sleep?.calendarDate) {
         await sendTelegramMessage(chatId, `No sleep data found for ${today}.`);
         return;
       }
-      const hours = dto.sleepTimeSeconds ? (dto.sleepTimeSeconds / 3600).toFixed(1) : 'N/A';
-      const score = dto.sleepScores?.overall?.value ?? 'N/A';
+      const hours = sleep.sleepTimeSeconds ? (sleep.sleepTimeSeconds / 3600).toFixed(1) : 'N/A';
+      const score = sleep.sleepScores?.overall?.value ?? 'N/A';
       await sendTelegramMessage(
         chatId,
         [

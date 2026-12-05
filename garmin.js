@@ -83,6 +83,9 @@ export async function garminGet(path) {
     throw new Error(`Garmin GET ${path} failed (${res.status}): ${errText}`);
   }
 
+  // Some endpoints (e.g. HRV) answer 204 with an empty body when there's no data
+  if (res.status === 204) return null;
+
   return res.json();
 }
 
