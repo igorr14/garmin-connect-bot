@@ -1,7 +1,11 @@
-const GARMIN_BASE_URL = 'https://personal.connectapi.garmin.com';
-const TOKEN_URL =
-  process.env.GARMIN_TOKEN_PROXY_URL ||
-  `${GARMIN_BASE_URL}/personalapitoken-service/personal-api/personal-api-key/token`;
+// When set, all Garmin traffic goes through the Cloudflare Worker proxy
+const PROXY_URL = process.env.GARMIN_PROXY_URL?.replace(/\/+$/, '');
+const GARMIN_BASE_URL = PROXY_URL || 'https://personal.connectapi.garmin.com';
+const TOKEN_URL = PROXY_URL
+  ? `${PROXY_URL}/token`
+  : `${GARMIN_BASE_URL}/personalapitoken-service/personal-api/personal-api-key/token`;
+// The proxy rejects requests without this header
+const PROXY_HEADERS = PROXY_URL ? { 'X-Proxy-Secret': process.env.GARMIN_PROXY_SECRET } : {};
 
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -14,9 +18,10 @@ async function getAccessToken() {
 
   const res = await fetch(TOKEN_URL, {
     method: 'POST',
-    headers: {
-      Authorization: `ApiKey ${process.env.GARMIN_PERSONAL_API_KEY}`,
-    },
+    // Through the proxy, the Worker holds the API key
+    headers: PROXY_URL
+      ? PROXY_HEADERS
+      : { Authorization: `ApiKey ${process.env.GARMIN_PERSONAL_API_KEY}` },
   });
 
   if (!res.ok) {
@@ -42,6 +47,7 @@ export async function garminGet(path) {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
+      ...PROXY_HEADERS,
     },
   });
 
