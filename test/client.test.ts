@@ -92,7 +92,7 @@ test('a 401 triggers one token refresh and a retry', async () => {
   assert.equal(calls.filter(isToken).length, 2);
 });
 
-test('HTTP errors surface the status and body', async () => {
+test('HTTP errors keep the status without disclosing the provider body', async () => {
   const { impl } = fakeFetch((call) =>
     isToken(call) ? new Response(jwt(FAR_FUTURE)) : new Response('nope', { status: 403 }),
   );
@@ -100,9 +100,39 @@ test('HTTP errors surface the status and body', async () => {
   await assert.rejects(client.get('/x'), (err: unknown) => {
     assert.ok(err instanceof GarminError);
     assert.equal(err.status, 403);
-    assert.match(err.message, /\/x failed \(403\): nope/);
+    assert.match(err.message, /Garmin GET failed \(403\)/);
+    assert.doesNotMatch(err.message, /nope/);
     return true;
   });
+});
+
+test('identical reads share work, cache for 30 seconds, and refresh bypasses that cache', async (t) => {
+  const now = t.mock.method(Date, 'now', () => 1_000_000);
+  let reads = 0;
+  const { impl, calls } = fakeFetch((call) =>
+    isToken(call) ? Response.json({ access_token: 'T', expires_in: 60 }) : Response.json(++reads),
+  );
+  const client = createGarminClient({ kind: 'direct', apiKey: 'K' }, impl);
+  assert.deepEqual(await Promise.all([client.get('/x'), client.get('/x'), client.get('/x')]), [1, 1, 1]);
+  assert.equal(await client.get('/x'), 1);
+  assert.equal(await client.get('/x', { fresh: true }), 2);
+  assert.equal(await client.get('/x'), 2);
+  now.mock.mockImplementation(() => 1_031_000);
+  assert.equal(await client.get('/x'), 3);
+  assert.equal(calls.filter(isToken).length, 1, 'a valid short-lived token is reused');
+});
+
+test('failed reads are not cached and an empty token is never sent', async () => {
+  let reads = 0;
+  const { impl } = fakeFetch((call) => isToken(call) ? Response.json({ access_token: 'T' })
+    : ++reads === 1 ? new Response('no', { status: 403 }) : Response.json('yes'));
+  const client = createGarminClient({ kind: 'direct', apiKey: 'K' }, impl);
+  await assert.rejects(client.get('/x'), GarminError);
+  assert.equal(await client.get('/x'), 'yes');
+
+  const empty = fakeFetch(() => new Response(''));
+  await assert.rejects(createGarminClient({ kind: 'direct', apiKey: 'K' }, empty.impl).get('/x'), /Invalid Garmin token/);
+  assert.equal(empty.calls.length, 1);
 });
 
 test('a network blip is retried once; a persistent failure names the host and cause', async () => {

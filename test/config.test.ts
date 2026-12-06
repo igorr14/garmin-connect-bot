@@ -34,9 +34,21 @@ test('reports every problem at once', () => {
     (err: Error) =>
       err.message.includes('TELEGRAM_BOT_TOKEN') &&
       err.message.includes('TELEGRAM_WEBHOOK_SECRET') &&
-      err.message.includes('must be a number') &&
+      err.message.includes('must be a positive integer') &&
       err.message.includes('GARMIN_PROXY_SECRET'),
   );
+});
+
+test('rejects invalid ports, IDs, secrets and URLs without echoing their values', () => {
+  for (const override of [
+    { PORT: '65536' }, { PORT: '0xBB8' }, { ALLOWED_TELEGRAM_USER_ID: '0' },
+    { ALLOWED_TELEGRAM_USER_ID: '9007199254740992' }, { TELEGRAM_WEBHOOK_SECRET: 'bad token here' },
+    { PUBLIC_URL: 'http://example.com' }, { PUBLIC_URL: 'https://example.com/?token=private-value' },
+    { GARMIN_PROXY_URL: 'https://name:private-value@example.com', GARMIN_PROXY_SECRET: 's' },
+  ]) {
+    assert.throws(() => loadConfig({ ...base, GARMIN_PERSONAL_API_KEY: 'key', ...override }),
+      (err: Error) => err.message.includes(Object.keys(override)[0]!) && !err.message.includes('private-value'));
+  }
 });
 
 test('requires some way to reach Garmin', () => {

@@ -14,7 +14,7 @@ const SCREENS: Record<View, Screen> = {
   act: renderActivities,
 };
 
-/** The message text for a view, with a footer showing when it was fetched. */
+/** The message text for a view, with a footer showing when the view was opened. */
 export async function renderView(
   view: View,
   api: GarminApi,
@@ -22,5 +22,5 @@ export async function renderView(
   now = new Date(),
 ): Promise<string> {
   const text = await SCREENS[view](api, date);
-  return `${text}\n\n<i>Оновлено ${formatClock(now)}</i>`;
+  return `${text}\n\n<i>Переглянуто ${formatClock(now)} · Київ</i>`;
 }

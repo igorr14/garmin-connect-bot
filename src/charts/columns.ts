@@ -1,6 +1,6 @@
-import { createPlot, createScale, slotCenters, xLabels, yAxis } from './plot.ts';
+import { createPlot, createScale, plotSurface, slotCenters, xLabels, yAxis } from './plot.ts';
 import type { XLabel } from './plot.ts';
-import { barPath, card, headerNote, line, path, text } from './svg.ts';
+import { barPath, card, headerNote, line, path, rect, text } from './svg.ts';
 import { COLORS } from './theme.ts';
 
 export interface ColumnChartSpec {
@@ -15,6 +15,7 @@ export interface ColumnChartSpec {
   formatTick(value: number): string;
   /** A horizontal line such as a daily goal */
   reference?: { value: number; label: string };
+  accent?: string;
 }
 
 const MAX_BAR_WIDTH = 24;
@@ -24,7 +25,7 @@ export function columnChartSvg(spec: ColumnChartSpec): string {
   const known = spec.values.filter((v): v is number => v != null);
   const peak = Math.max(0, spec.reference?.value ?? 0, ...known);
   // 10% headroom keeps the value label above the tallest bar inside the card
-  const scale = createScale(plot, 0, peak * 1.1);
+  const scale = createScale(plot, 0, peak * 1.1, 4, 1);
   const centers = slotCenters(plot, spec.values.length);
   const barWidth = Math.min(MAX_BAR_WIDTH, (plot.width / spec.values.length) * 0.5);
 
@@ -32,7 +33,8 @@ export function columnChartSvg(spec: ColumnChartSpec): string {
   const maxValue = Math.max(...known);
   const labelled = new Set<number>([spec.highlightIndex, spec.values.indexOf(maxValue)]);
 
-  let body = yAxis(plot, scale, spec.formatTick);
+  const accent = spec.accent ?? COLORS.accent;
+  let body = plotSurface(plot, centers, spec.highlightIndex, accent) + yAxis(plot, scale, spec.formatTick);
 
   if (spec.reference) {
     const y = scale.y(spec.reference.value);
@@ -47,7 +49,9 @@ export function columnChartSvg(spec: ColumnChartSpec): string {
       return;
     }
     const top = scale.y(value);
-    body += path(barPath(x - barWidth / 2, top, barWidth, plot.bottom - top), COLORS.accent);
+    body += value === 0
+      ? rect(x - barWidth / 2, top - 2, barWidth, 2, accent, 1, 0.55)
+      : path(barPath(x - barWidth / 2, top, barWidth, plot.bottom - top), accent);
     if (labelled.has(i)) {
       body += text(x, top - 8, spec.formatValue(value), {
         size: 12,
@@ -59,5 +63,5 @@ export function columnChartSvg(spec: ColumnChartSpec): string {
   });
 
   body += xLabels(plot, centers, spec.labels, spec.highlightIndex);
-  return card(spec.title, spec.subtitle, body);
+  return card(spec.title, spec.subtitle, body, accent);
 }

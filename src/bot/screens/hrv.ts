@@ -10,7 +10,7 @@ export const renderHrv: Screen = async (api, date) => {
   const hrv = await api.hrv(date);
   if (!hrv) return emptyScreen('💓', TITLE, date);
 
-  const known = hrv.status ? HRV_STATUSES[hrv.status] : undefined;
+  const known = hrv.status && Object.hasOwn(HRV_STATUSES, hrv.status) ? HRV_STATUSES[hrv.status] : undefined;
   const status = known
     ? `${known.emoji} Статус — <b>${known.label}</b>`
     : `❔ Статус — <b>${hrv.status ? escapeHtml(hrv.status) : '—'}</b>`;
@@ -22,7 +22,7 @@ export const renderHrv: Screen = async (api, date) => {
     status,
   ];
   const details = [];
-  if (low != null && high != null) details.push(`🎯 Норма для вас — ${low}–${high} мс`);
+  if (low != null && high != null) details.push(`🎯 Ваш діапазон Garmin — ${low}–${high} мс`);
   if (hrv.lastNight5MinHigh != null) details.push(`⚡ Пік за 5 хвилин — ${hrv.lastNight5MinHigh} мс`);
 
   return [

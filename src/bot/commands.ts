@@ -1,51 +1,51 @@
 import type { Bot, Context } from 'grammy';
-import { todayKyiv } from '../ui/dates.ts';
-import { HELP, MENU, UNKNOWN_MESSAGE, NO_CHART_DATA } from '../ui/strings.ts';
-import { VIEWS } from '../views.ts';
-import type { View } from '../views.ts';
+import { addDays, todayKyiv } from '../ui/dates.ts';
+import { DATE_HELP, HELP, MENU, UNKNOWN_MESSAGE } from '../ui/strings.ts';
+import { navigableDate } from './callbackData.ts';
+import type { ScreenAction } from './callbackData.ts';
 import type { BotDeps } from './deps.ts';
-import { dashboardKeyboard, menuKeyboard } from './keyboards.ts';
-import { renderView } from './screens/index.ts';
-import { replyCharts, replyHtml } from './send.ts';
+import { dateKeyboard, menuKeyboard } from './keyboards.ts';
+import { sendAlbum } from './deliverReports.ts';
+import { buildDashboard } from './screens/router.ts';
+import { replyHtml } from './send.ts';
 
-/** Sends a dashboard for today with its inline keyboard. */
-function dashboard(view: View, { api }: BotDeps) {
-  return async (ctx: Context) => {
+export function registerCommands(bot: Bot, deps: BotDeps): void {
+  const now = deps.now ?? (() => new Date());
+  const help = (ctx: Context) => replyHtml(ctx, HELP, menuKeyboard());
+  const screen = (action: (date: string) => ScreenAction, endOffset = 0) => async (ctx: Context) => {
+    const time = now();
+    const date = addDays(todayKyiv(time), endOffset);
     await ctx.replyWithChatAction('typing');
-    const today = todayKyiv();
-    const text = await renderView(view, api, today);
-    await replyHtml(ctx, text, dashboardKeyboard(view, today, today));
+    const { text, keyboard } = await buildDashboard(action(date), deps.api, time);
+    await replyHtml(ctx, text, keyboard);
   };
-}
 
-/** Sends all four charts of the week as one album. */
-function week({ reports }: BotDeps) {
-  return async (ctx: Context) => {
-    await ctx.replyWithChatAction('upload_photo');
-    const today = todayKyiv();
-    const images = (await Promise.all(VIEWS.map((view) => reports[view](today)))).filter(
-      (image) => image != null,
-    );
-    if (images.length === 0) {
-      await ctx.reply(NO_CHART_DATA);
+  const pulse = screen((date) => ({ type: 'pulse', date }));
+  bot.command('start', pulse);
+  bot.command('help', help);
+  bot.command('charts', (ctx) => sendAlbum(ctx, deps.reports, todayKyiv(now())));
+
+  bot.command('date', async (ctx) => {
+    const time = now();
+    const today = todayKyiv(time);
+    const date = ctx.match.trim();
+    if (!date || !navigableDate(date) || date > today) {
+      await replyHtml(ctx, DATE_HELP, dateKeyboard(today));
       return;
     }
-    await replyCharts(ctx, images);
-  };
-}
+    await ctx.replyWithChatAction('typing');
+    const dashboard = await buildDashboard({ type: 'pulse', date }, deps.api, time);
+    await replyHtml(ctx, dashboard.text, dashboard.keyboard);
+  });
+  bot.hears(MENU.date, (ctx) => replyHtml(ctx, DATE_HELP, dateKeyboard(todayKyiv(now()))));
 
-/** Slash commands and the matching buttons of the persistent menu keyboard. */
-export function registerCommands(bot: Bot, deps: BotDeps): void {
-  const help = (ctx: Context) => replyHtml(ctx, HELP, menuKeyboard());
-
-  bot.command(['start', 'help'], help);
-
-  const routes: [command: string, label: string, handler: (ctx: Context) => Promise<unknown>][] = [
-    ['today', MENU.today, dashboard('day', deps)],
-    ['sleep', MENU.sleep, dashboard('sleep', deps)],
-    ['hrv', MENU.hrv, dashboard('hrv', deps)],
-    ['activities', MENU.activities, dashboard('act', deps)],
-    ['week', MENU.week, week(deps)],
+  const routes: [string, string, (ctx: Context) => Promise<unknown>][] = [
+    ['pulse', MENU.pulse, pulse],
+    ['today', MENU.today, screen((date) => ({ type: 'view', view: 'day', date }))],
+    ['sleep', MENU.sleep, screen((date) => ({ type: 'view', view: 'sleep', date }))],
+    ['hrv', MENU.hrv, screen((date) => ({ type: 'view', view: 'hrv', date }))],
+    ['activities', MENU.activities, screen((date) => ({ type: 'view', view: 'act', date }))],
+    ['week', MENU.week, screen((date) => ({ type: 'week', date }), -1)],
   ];
   for (const [command, label, handler] of routes) {
     bot.command(command, handler);

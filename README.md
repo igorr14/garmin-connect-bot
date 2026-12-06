@@ -1,216 +1,128 @@
-# Garmin Connect Bot
+# Garmin Pulse
 
-A private Telegram bot that shows your Garmin Connect data (steps, heart rate, stress, Body Battery,
-sleep, HRV, workouts) as an interactive dashboard with weekly charts. The interface is in Ukrainian.
+A private Ukrainian-language Telegram dashboard for Garmin Connect. Get the day's highlights in
+one message, compare complete weeks, browse individual workouts, and export a selected week.
+A Garmin Personal API key is required; the bot can also use the existing Cloudflare Worker proxy.
 
-It talks to the [Garmin Personal API](https://personal.connectapi.garmin.com) with a personal API key
-and answers only one Telegram account.
+## Open the dashboard
 
-## What it looks like
+| Command | What it opens |
+|---|---|
+| `/start`, `/pulse` | Daily highlights: steps and goal progress, workouts, sleep, HRV, Body Battery, and resting heart rate |
+| `/today`, `/sleep`, `/hrv` | Detailed daily metrics with date navigation and a matching chart |
+| `/activities` | Seven-day workout journal with numbered entries, pagination, and workout details |
+| `/week` | Seven completed days vs. the preceding seven, with charts and CSV export |
+| `/charts` | All available seven-day charts, including today |
+| `/date`, `/date 2026-12-05` | Quick date buttons or a jump to a specific day |
+| `/help` | Command guide and persistent reply keyboard |
 
-Every command opens a dashboard message. The buttons under it edit that same message in place, so
-there is no pile of replies.
+Tap the tabs under Pulse to inspect a metric without adding a message to the chat. **Оновити**
+forces a fresh read. Tap a workout number for distance, time, heart rate, energy, pace or speed
+where available, and a link to that activity in Garmin Connect. The journal window moves by seven
+days; the day, sleep, HRV and Pulse screens move one day at a time.
 
-```
-📊 Підсумок дня
-Субота, 5 грудня 2026
+### Reading the weekly comparison
 
-┃ 👟 Кроки — 12 174 з 10 000
-┃ ▰▰▰▰▰▰▰▰▰▰ 122% ✅
-┃ 📍 9,8 км · 🔥 1 690 ккал
+- `/week` starts with the seven days ending yesterday in **Europe/Kyiv**. From a historical Pulse,
+  **Огляд тижня** ends the comparison on that selected date instead.
+- Averages exclude missing values. Each `(n/7)` is the number of recorded measurements this week;
+  changes appear only when both windows have at least four observations. Workout-count changes
+  require a successful activity query, and step-goal counts use each day's recorded goal.
+- A dash is missing data, not zero. A successful empty workout feed means zero workouts. An outage
+  in one feed does not erase the rest of the comparison. Workout duration totals are omitted when
+  a recorded workout has no duration.
+- The weekly screen has one button per chart, an album button, and **CSV**. The export contains only
+  the selected seven days (`date,steps,step_goal,sleep_seconds,sleep_score,hrv_ms,workouts,workout_seconds`).
+  Blank cells are unavailable values. The file is intentionally downloadable; treat it as private.
 
-┃ ❤️ Пульс спокою — 51 уд/хв · діапазон 50–122
-┃ 😌 Стрес — 26 · низький
-┃ 🔋 Body Battery — 28–80 · зараз 41
+### Offline preview
 
-[  День  ] [ Сон ] [ HRV ] [ Спорт ]
-[◀️ 4 грудня] [📅 Сьогодні]
-[📈 Графік] [🔄 Оновити]
-```
-
-| Command | Also on the menu keyboard | What it shows |
-|---|---|---|
-| `/today` | 📊 Сьогодні | Steps with a goal bar, distance, calories, resting HR, stress, Body Battery |
-| `/sleep` | 😴 Сон | Score, duration, bed and wake time, sleep stages, vitals during sleep |
-| `/hrv` | 💓 HRV | Last night, 7-day average, status, your personal normal range |
-| `/activities` | 🏃 Тренування | The last 5 workouts, named by type in Ukrainian |
-| `/week` | 📈 Тиждень | An album of four 7-day charts: steps, sleep stages, HRV, workout minutes |
-| `/help`, `/start` | | Help, and shows the menu keyboard |
-
-Buttons under a dashboard:
-
-- **Tabs** (День / Сон / HRV / Спорт) switch the view and keep the day you are looking at.
-- **◀️ / ▶️ / 📅 Сьогодні** move between days.
-- **📈 Графік** sends the 7-day chart that belongs to the current view, ending on the day you are
-  viewing. Its caption has the exact values for each day in a collapsed quote.
-- **🔄 Оновити** refetches from Garmin.
-
-Command names are Latin because Telegram requires it; their descriptions in the `/` menu are in
-Ukrainian.
-
-## Architecture
-
-```
-src/
-  index.ts          Startup: config → Garmin → bot → server, then registers with Telegram
-  config.ts         Reads and validates environment variables
-  server.ts         Express: GET /health and POST /telegram/webhook
-  views.ts          The four dashboard views (day, sleep, hrv, act)
-
-  garmin/
-    client.ts       Token exchange and caching, proxy support, retries, 204 handling
-    api.ts          One function per Garmin endpoint the bot uses
-    types.ts        The parts of Garmin's responses the bot reads
-
-  bot/
-    bot.ts          Builds the grammY bot and wires the pieces together
-    auth.ts         Lets only ALLOWED_TELEGRAM_USER_ID through
-    errors.ts       Turns any failure into a message for the user
-    commands.ts     Slash commands and menu keyboard buttons
-    callbacks.ts    Inline button presses
-    callbackData.ts Encoding of button data ("v:sleep:2026-12-05")
-    keyboards.ts    Inline dashboard keyboard and the menu keyboard
-    send.ts         Small helpers for sending HTML text, photos and albums
-    screens/        One file per view: turns Garmin data into message text
-
-  reports/          Fetches 7 days of data and builds a chart image plus caption
-  charts/           Pure SVG drawing (columns, stacked columns, line) and PNG rendering
-  ui/               Ukrainian strings, date and number formatting, activity type names
-
-assets/fonts/       Inter (SIL OFL), used to draw chart text
-test/               Unit tests and end-to-end tests of the bot and webhook
+```sh
+npm run preview
 ```
 
-How a button press flows:
-
-```
-Telegram ──webhook──▶ server.ts ──▶ bot (auth) ──▶ callbacks.ts
-                                                      │
-                          decodeCallback ◀────────────┤
-                                                      ▼
-                         screens/*  ──▶ garmin/api.ts ──▶ garmin/client.ts ──▶ Garmin
-                              │
-                              ▼
-                    editMessageText (text + new keyboard)
-```
-
-Design notes:
-
-- **The bot keeps no state.** Every button carries its view and date, so restarts and several
-  instances don't matter.
-- **Dates are `YYYY-MM-DD` strings in Europe/Kyiv**, never `Date` objects, so a day can't shift
-  with the server's timezone.
-- **Screens and reports depend on the `GarminApi` interface**, so tests run them against stubs.
-- **Errors are caught in the outermost middleware**, not with `bot.catch`: in webhook mode grammY
-  doesn't route handler errors to `bot.catch`, which would make the server answer 500 and Telegram
-  retry the update indefinitely.
-
-### Charts
-
-Charts are drawn as SVG strings (`src/charts`) and rasterized to PNG with
-[resvg](https://github.com/yisibl/resvg-js) at 3× size. They are drawn on their own dark card, so
-they look the same in light and dark Telegram themes. Text uses the bundled Inter font because
-hosting providers often have no system fonts. Colors come from a validated palette: one blue for
-single series, and an ordinal blue ramp ordered by depth for sleep stages.
+Open `preview/index.html` for a static preview of the actual bot messages and keyboards, all four
+rendered PNGs, and a sample CSV. It uses synthetic fixtures, never reads `.env`, and does not contact
+Garmin or Telegram. `npm run preview -- <directory>` selects a different output location.
 
 ## Setup
 
-### Requirements
+Use Node.js **22.18+** (the deployment pin is in `.node-version`), a Garmin Personal API key, a
+Telegram bot token from BotFather, and your numeric Telegram user ID.
 
-- Node.js **22.18 or newer**. The code is TypeScript that Node runs directly (no build step), which
-  needs type stripping, on by default since 22.18.
-- A [Garmin Personal API](https://developer.garmin.com/) key.
-- A Telegram bot token from [@BotFather](https://t.me/BotFather) and your numeric Telegram user id.
-
-### Environment variables
-
-Copy `.env.example` to `.env` for local runs.
-
-| Variable | Required | Description |
-|---|---|---|
-| `TELEGRAM_BOT_TOKEN` | yes | Token from BotFather |
-| `TELEGRAM_WEBHOOK_SECRET` | yes | Random string; Telegram echoes it in a header so the webhook can't be spoofed |
-| `ALLOWED_TELEGRAM_USER_ID` | yes | The only Telegram user the bot answers |
-| `GARMIN_PERSONAL_API_KEY` | one of | Talk to Garmin directly |
-| `GARMIN_PROXY_URL` + `GARMIN_PROXY_SECRET` | one of | Go through the Cloudflare Worker proxy instead (takes priority) |
-| `PUBLIC_URL` | no | Public HTTPS URL of this service; when set, the webhook is registered on every start |
-| `PORT` | no | Defaults to 3000 |
-
-The bot refuses to start and lists every missing or invalid variable at once.
-
-### Run locally
-
-```bash
+```sh
 npm install
-cp .env.example .env   # fill it in
-npm start              # or: npm run dev  (restarts on changes)
+cp .env.example .env
+# Fill in .env, then:
+npm start
 ```
 
-The bot receives updates by webhook only, so for local use expose the port with a tunnel
-(for example `cloudflared tunnel --url http://localhost:3000`) and set `PUBLIC_URL` to the tunnel
-address. Remember that the webhook is global: while it points at your laptop, the deployed bot
-stops receiving updates.
-
-On every start the bot publishes its command menu (the hints you see when typing `/`) and, if
-`PUBLIC_URL` is set, registers the webhook.
-
-## Deployment
-
-The service runs on [Render](https://render.com) as a Node web service:
-
-| Setting | Value |
+| Variable | Purpose |
 |---|---|
-| Build command | `npm install` |
-| Start command | `npm start` |
-| Health check path | `/health` |
-| Node version | Taken from `.node-version` (24) and `engines` in `package.json` |
+| `TELEGRAM_BOT_TOKEN` | Required bot token |
+| `TELEGRAM_WEBHOOK_SECRET` | Required random secret, 1–256 letters, digits, hyphens, or underscores |
+| `ALLOWED_TELEGRAM_USER_ID` | Required positive numeric ID. Health data is only sent in that user's private chat with the bot. |
+| `GARMIN_PERSONAL_API_KEY` | Direct Garmin access; set this or the proxy pair |
+| `GARMIN_PROXY_URL` and `GARMIN_PROXY_SECRET` | Optional HTTPS proxy and shared secret. When set, the proxy takes precedence. |
+| `PUBLIC_URL` | Public HTTPS base URL for webhook registration. If omitted, the bot does not change the registered webhook. |
+| `PORT` | Optional HTTP port; defaults to `3000` |
 
-Set the environment variables above, with `PUBLIC_URL` set to the service URL.
+`PUBLIC_URL` and `GARMIN_PROXY_URL` cannot contain credentials, a query string, or a fragment.
+Configuration errors are reported together. Use `npm run dev` for watch mode.
 
-### Why a Cloudflare Worker proxy
+### Webhook and deployment
 
-Garmin rejects requests from Render's IP addresses. With `GARMIN_PROXY_URL` set, all Garmin traffic
-goes through a Cloudflare Worker instead. The Worker's source is not part of this repository; the bot
-expects this contract:
+The bot receives updates by webhook, not polling. For local testing use a public HTTPS tunnel to
+port 3000 and set `PUBLIC_URL`; use a **separate test bot** so changing the webhook doesn't divert
+production updates. On startup, the bot publishes its command menu and, if `PUBLIC_URL` is set,
+registers `POST /telegram/webhook`. The health route is `GET /health`.
 
-- `POST {GARMIN_PROXY_URL}/token` with header `X-Proxy-Secret` returns Garmin's access token. The
-  Worker holds the Garmin API key, so the key never reaches the bot.
-- Every other request goes to `{GARMIN_PROXY_URL}{garmin path}` with `Authorization: Bearer <token>`
-  and `X-Proxy-Secret`, and the Worker forwards it to `personal.connectapi.garmin.com`.
+The existing Render deployment uses `npm install` as its build command and `npm start` as its
+start command. Set the variables listed above in the hosting environment. No database, additional
+dependencies, or migration are required for this upgrade.
 
-## Garmin endpoints used
+The Cloudflare Worker is not in this repository. The proxy contract is unchanged:
 
-| Purpose | Endpoint |
+- `POST {GARMIN_PROXY_URL}/token` with `X-Proxy-Secret` returns the access token. The Worker holds
+  the Garmin API key.
+- Other requests go to `{GARMIN_PROXY_URL}{garmin path}` with `Authorization: Bearer <token>` and
+  `X-Proxy-Secret`; the Worker forwards them to `personal.connectapi.garmin.com`.
+
+## Project layout
+
+| Path | Responsibility |
 |---|---|
-| Daily summary (one day or a range) | `GET /usersummary-service/v2/dailysummaries?startDate=&endDate=` → `{ data: [...] }` |
-| Sleep for one date | `GET /sleep-service/sleep/dailySleep?date=` (all fields `null` when there is no sleep) |
-| HRV for one date | `GET /hrv-service/hrv/{date}` (`204` with an empty body when there is no data) |
-| HRV for a range | `GET /hrv-service/hrv/daily/{from}/{to}` |
-| Recent workouts | `GET /activitylist-service/activities/search/activities?start=0&limit=5` |
-| Workouts in a range | the same with `startDate=&endDate=` |
+| `src/bot/` | Telegram commands, callback routing, access control, keyboards, screen text, and file delivery |
+| `src/insights/` | Date-aligned data for comparisons, activity filtering, and CSV serialization |
+| `src/garmin/` | Garmin API contract, token exchange, retries, deadlines, and bounded response caching |
+| `src/reports/`, `src/charts/` | Individual reports, SVG drawing, and PNG rendering with bundled Inter |
+| `src/ui/` | Ukrainian copy, metrics formatting, activity names, and Kyiv calendar helpers |
+| `src/server.ts`, `src/config.ts`, `src/index.ts` | Webhook server, environment validation, and startup |
+| `test/`, `scripts/preview.ts` | Offline fixtures, handler and webhook tests, and visual preview |
 
-The sleep endpoint has no range form, so the weekly sleep chart makes one request per night.
+Dashboard navigation has no persistent session; callbacks carry a date and action. The bot keeps
+up to 256 recent Garmin responses in memory, reuses them for 30 seconds, and coalesces identical
+in-flight reads. Refresh skips cached responses. Errors sent to Telegram and logs omit raw provider
+bodies. New dashboards and charts use Telegram content protection; CSV is the explicit exception.
 
-## Development
+### Garmin endpoint contract
 
-```bash
-npm run typecheck   # tsc --noEmit
-npm test            # node's built-in test runner, no extra dependencies
+| Data | Garmin path |
+|---|---|
+| Daily summaries | `/usersummary-service/v2/dailysummaries?startDate=&endDate=` |
+| Sleep | `/sleep-service/sleep/dailySleep?date=` (one fetch per date, with bounded concurrency) |
+| Daily HRV | `/hrv-service/hrv/{date}` (`204` means no data) |
+| HRV range | `/hrv-service/hrv/daily/{from}/{to}` |
+| Workout history | `/activitylist-service/activities/search/activities?startDate=&endDate=&start=&limit=` |
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run preview
 ```
 
-Because Node strips types instead of compiling, the TypeScript is restricted to *erasable* syntax
-(enforced by `erasableSyntaxOnly` in `tsconfig.json`):
-
-- import with the `.ts` extension, and use `import type` for types;
-- no `enum`, `namespace` or constructor parameter properties.
-
-Tests live in `test/`. `harness.ts` builds the real bot with Telegram's HTTP API replaced by a
-recorder, so tests send fake updates through the real handlers. `server.test.ts` also exercises the
-real Express webhook, including the secret check and the failure path.
-
-To change any wording of the bot, edit `src/ui/strings.ts`. Activity type names are in
-`src/ui/activityTypes.ts`.
-
-## Licenses
-
-The bundled Inter font is under the SIL Open Font License (`assets/fonts/LICENSE.txt`).
+Tests use a mocked Telegram API and synthetic Garmin data; the Express tests open a temporary
+loopback listener. The review and remaining trade-offs are in [REVIEW.md](REVIEW.md). The Inter
+font is licensed under the SIL Open Font License (`assets/fonts/LICENSE.txt`).

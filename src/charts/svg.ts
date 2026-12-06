@@ -64,11 +64,14 @@ export function path(d: string, fill: string): string {
 }
 
 /** The dark card every chart is drawn on, with the title block at the top. */
-export function card(title: string, subtitle: string, body: string): string {
+export function card(title: string, subtitle: string, body: string, accent = COLORS.accent): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}">` +
     rect(0, 0, CHART_WIDTH, CHART_HEIGHT, COLORS.surface, 16) +
-    text(20, 32, title, { size: 16, weight: 600, fill: COLORS.ink }) +
+    rect(0, 12, 4, 52, accent, 2) +
+    rect(CHART_WIDTH - 116, 13, 96, 23, COLORS.baseline, 11, 0.33) +
+    text(CHART_WIDTH - 68, 28, 'GARMIN PULSE', { anchor: 'middle', size: 9, weight: 600, fill: accent }) +
+    text(20, 33, title, { size: 21, weight: 600, fill: COLORS.ink }) +
     text(20, 52, subtitle, { size: 12, fill: COLORS.inkMuted }) +
     body +
     '</svg>'
@@ -79,13 +82,13 @@ export function card(title: string, subtitle: string, body: string): string {
  * A small key on the right of the subtitle row naming a reference line or shaded band.
  * It lives in the header so it can never collide with the data.
  */
-export function headerNote(label: string, sample: 'line' | 'band'): string {
+export function headerNote(label: string, sample: 'line' | 'band', accent = COLORS.accent): string {
   const right = CHART_WIDTH - 20;
   const sampleX = right - label.length * NOTE_CHAR_WIDTH - 10 - 14;
   const shape =
     sample === 'line'
       ? line(sampleX, 48, sampleX + 14, 48, COLORS.inkSecondary)
-      : rect(sampleX, 43, 14, 10, COLORS.accent, 3, 0.35);
+      : rect(sampleX, 43, 14, 10, accent, 3, 0.35);
   return shape + text(right, 52, label, { anchor: 'end', fill: COLORS.inkSecondary });
 }
 

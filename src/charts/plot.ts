@@ -1,5 +1,5 @@
 import { CHART_HEIGHT, CHART_WIDTH, COLORS } from './theme.ts';
-import { line, num, text } from './svg.ts';
+import { line, num, rect, text } from './svg.ts';
 
 export interface Plot {
   left: number;
@@ -41,9 +41,9 @@ function niceStep(raw: number): number {
 }
 
 /** Axis range and ticks that land on round numbers. */
-export function createScale(plot: Plot, min: number, max: number, targetTicks = 4): ValueScale {
+export function createScale(plot: Plot, min: number, max: number, targetTicks = 4, minStep = 0): ValueScale {
   const span = max > min ? max - min : Math.max(Math.abs(max), 1);
-  const step = niceStep(span / targetTicks);
+  const step = Math.max(niceStep(span / targetTicks), minStep);
   const lo = Math.floor(min / step) * step;
   const hi = Math.max(Math.ceil(max / step) * step, lo + step);
 
@@ -76,6 +76,14 @@ export function yAxis(plot: Plot, scale: ValueScale, formatTick: (value: number)
 export function slotCenters(plot: Plot, count: number): number[] {
   const slot = plot.width / count;
   return Array.from({ length: count }, (_, i) => num(plot.left + slot * (i + 0.5)));
+}
+
+export function plotSurface(plot: Plot, centers: number[], selected: number, accent: string): string {
+  const base = rect(plot.left, plot.top - 8, plot.width, plot.height + 14, COLORS.plot, 8);
+  const center = centers[selected];
+  if (center == null) return base;
+  const width = plot.width / centers.length - 8;
+  return base + rect(center - width / 2, plot.top - 8, width, plot.height + 48, accent, 8, 0.09);
 }
 
 /** Two-line x labels (weekday over day number); the selected slot is emphasized. */

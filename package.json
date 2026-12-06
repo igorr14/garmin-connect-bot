@@ -1,7 +1,7 @@
 {
   "name": "garmin-telegram-bot",
   "version": "2.0.0",
-  "description": "Telegram bot that shows your Garmin Connect data as an interactive dashboard with charts",
+  "description": "Garmin Pulse: a private Telegram dashboard, weekly comparison, and workout journal",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=.env src/index.ts",
     "dev": "node --watch --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit",
+    "preview": "node scripts/preview.ts",
     "test": "node --test \"test/**/*.test.ts\""
   },
   "dependencies": {

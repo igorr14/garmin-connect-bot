@@ -37,7 +37,7 @@ const ACTIVITY_TYPES: Record<string, ActivityLabel> = {
 
 /** Emoji and Ukrainian name for an activity; unknown types fall back to Garmin's own name. */
 export function describeActivity(typeKey: string | undefined, fallbackName: string): ActivityLabel {
-  return (
-    (typeKey && ACTIVITY_TYPES[typeKey]) || { emoji: '🏅', name: escapeHtml(fallbackName) }
-  );
+  const fallback = typeof fallbackName === 'string' ? fallbackName.trim().slice(0, 80) : '';
+  return (typeKey && Object.hasOwn(ACTIVITY_TYPES, typeKey) && ACTIVITY_TYPES[typeKey])
+    || { emoji: '🏅', name: escapeHtml(fallback || 'Тренування') };
 }

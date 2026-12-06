@@ -1,10 +1,12 @@
 import { Bot } from 'grammy';
 import type { Update } from 'grammy/types';
 import { createBot } from '../src/bot/bot.ts';
+import type { BotDeps } from '../src/bot/deps.ts';
 import { createReports } from '../src/reports/index.ts';
 import { stubApi } from './fixtures.ts';
 
 export const ALLOWED = 42;
+export const NOW = '2026-12-06T06:00:00Z';
 
 export interface ApiCall {
   method: string;
@@ -12,7 +14,7 @@ export interface ApiCall {
 }
 
 /** The real bot with its handlers, but Telegram's HTTP API replaced by a recorder. */
-export async function setup(api = stubApi()) {
+export async function setup(api = stubApi(), overrides: Partial<BotDeps> = {}) {
   const bot: Bot = createBot(
     {
       port: 0,
@@ -20,7 +22,7 @@ export async function setup(api = stubApi()) {
       telegram: { botToken: '1:test', webhookSecret: 's', allowedUserId: ALLOWED },
       garmin: { kind: 'direct', apiKey: 'k' },
     },
-    { api, reports: createReports(api) },
+    { api, reports: createReports(api), now: () => new Date(NOW), ...overrides },
   );
   const calls: ApiCall[] = [];
   bot.api.config.use(async (_prev, method, payload) => {
@@ -33,25 +35,28 @@ export async function setup(api = stubApi()) {
   });
 
   const from = (id: number) => ({ id, is_bot: false, first_name: 'U' });
-  const message = (text: string, userId = ALLOWED): Update => ({
+  const chat = (group: boolean) => group
+    ? { id: -100, type: 'group' as const, title: 'Training group' }
+    : { id: ALLOWED, type: 'private' as const, first_name: 'U' };
+  const message = (text: string, userId = ALLOWED, group = false): Update => ({
     update_id: 1,
     message: {
       message_id: 1,
       date: 0,
-      chat: { id: ALLOWED, type: 'private', first_name: 'U' },
+      chat: chat(group),
       from: from(userId),
       text,
       ...(text.startsWith('/') ? { entities: [{ type: 'bot_command' as const, offset: 0, length: text.split(' ')[0]?.length ?? 0 }] } : {}),
     },
   });
-  const press = (data: string, userId = ALLOWED): Update => ({
+  const press = (data: string, userId = ALLOWED, group = false): Update => ({
     update_id: 2,
     callback_query: {
       id: 'cb',
       from: from(userId),
       chat_instance: 'x',
       data,
-      message: { message_id: 7, date: 0, chat: { id: ALLOWED, type: 'private', first_name: 'U' } },
+      message: { message_id: 7, date: 0, chat: chat(group) },
     },
   });
   const sent = (method: string) => calls.filter((c) => c.method === method);

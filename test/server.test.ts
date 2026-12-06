@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createServer } from '../src/server.ts';
@@ -26,12 +27,12 @@ before(async () => {
     telegram: { botToken: '1:test', webhookSecret: SECRET, allowedUserId: ALLOWED },
     garmin: { kind: 'direct' as const, apiKey: 'k' },
   };
-  server = createServer(harness.bot, config).listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
+  server = createServer(harness.bot, config).listen(0, '127.0.0.1');
+  await once(server, 'listening');
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
-after(() => server.close());
+after(() => server?.close());
 
 const post = (update: unknown, secret?: string) =>
   fetch(`${baseUrl}/telegram/webhook`, {
@@ -73,5 +74,20 @@ test('a Garmin failure still answers Telegram with 200 (no endless retries) and 
     console.error = errors;
     failing = false;
   }
-  assert.match(String(harness.sent('sendMessage').at(-1)?.payload.text), /ETIMEDOUT/);
+  const text = String(harness.sent('sendMessage').at(-1)?.payload.text);
+  assert.match(text, /Не вдалося виконати запит/);
+  assert.doesNotMatch(text, /ETIMEDOUT/);
+});
+
+test('bad JSON is rejected without disclosing the body, and auth runs before JSON parsing', async () => {
+  const send = (secret: string) => fetch(`${baseUrl}/telegram/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': secret },
+    body: '{private-data',
+  });
+  assert.equal((await send('wrong')).status, 401);
+  const res = await send(SECRET);
+  assert.equal(res.status, 400);
+  assert.doesNotMatch(await res.text(), /private-data/);
+  assert.equal((await post({ message: 'not an update' }, SECRET)).status, 400);
 });

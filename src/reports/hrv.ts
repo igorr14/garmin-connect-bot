@@ -1,6 +1,8 @@
 import type { GarminApi } from '../garmin/api.ts';
 import { lineChartSvg } from '../charts/line.ts';
 import { renderPng } from '../charts/render.ts';
+import { ACCENTS } from '../charts/theme.ts';
+import { metric } from '../insights/data.ts';
 import { formatInt } from '../ui/format.ts';
 import { average, buildCaption, periodLabel, reportDates, xLabelsFor } from './shared.ts';
 import type { Report } from './types.ts';
@@ -11,11 +13,11 @@ export function createHrvReport(api: GarminApi): Report {
     const summaries = await api.hrvRange(dates[0] ?? endDate, endDate);
     const byDate = new Map(summaries.map((s) => [s.calendarDate, s]));
 
-    const values = dates.map((d) => byDate.get(d)?.lastNightAvg ?? null);
+    const values = dates.map((d) => metric(byDate.get(d)?.lastNightAvg, 1));
     if (values.every((v) => v == null)) return null;
-    const baseline = summaries.at(-1)?.baseline;
-    const low = baseline?.balancedLow;
-    const high = baseline?.balancedUpper;
+    const baseline = dates.toReversed().map((date) => byDate.get(date)?.baseline).find((band) => band != null);
+    const low = metric(baseline?.balancedLow, 1);
+    const high = metric(baseline?.balancedUpper, 1);
 
     const svg = lineChartSvg({
       title: 'HRV уві сні',
@@ -23,7 +25,8 @@ export function createHrvReport(api: GarminApi): Report {
       labels: xLabelsFor(dates),
       values,
       highlightIndex: dates.length - 1,
-      band: low != null && high != null ? { low, high, label: `Норма ${low}–${high} мс` } : undefined,
+      band: low != null && high != null && high > low ? { low, high, label: `Діапазон ${low}–${high} мс` } : undefined,
+      accent: ACCENTS.hrv,
       formatValue: (v) => `${formatInt(v)} мс`,
       formatTick: formatInt,
     });

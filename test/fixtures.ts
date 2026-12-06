@@ -64,10 +64,8 @@ export function stubApi(overrides: Partial<GarminApi> = {}): GarminApi {
     dailySummary: async (date) => summary(date),
     dailySummaries: async (from, to) => dates(from, to).map(summary),
     sleep: async (date) => sleep(date),
-    sleeps: async (days) => days.map(sleep),
     hrv: async (date) => hrv(date),
     hrvRange: async (from, to) => dates(from, to).map(hrv),
-    recentActivities: async () => activities,
     activitiesBetween: async () => activities,
     ...overrides,
   };

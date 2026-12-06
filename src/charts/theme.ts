@@ -1,23 +1,26 @@
-// Chart colors, all from the validated dark palette: charts are drawn on their own
-// dark card, so they look the same in light and dark Telegram themes.
-
 export const COLORS = {
-  surface: '#1a1a19',
-  ink: '#ffffff',
-  inkSecondary: '#c3c2b7',
-  inkMuted: '#898781',
-  grid: '#2c2c2a',
-  baseline: '#383835',
-  /** Categorical slot 1 (blue), the one series color of single-series charts */
-  accent: '#3987e5',
+  surface: '#10172a',
+  plot: '#0d1425',
+  ink: '#f3f7ff',
+  inkSecondary: '#becbe0',
+  inkMuted: '#a0afc9',
+  grid: '#24314a',
+  baseline: '#475a78',
+  accent: '#70e2c1',
 };
 
-/** Ordinal blue ramp, ordered by sleep depth: the deeper the stage, the darker the step. */
+export const ACCENTS = {
+  hrv: '#ff9fae',
+  activity: '#ffc481',
+  sleep: '#b1acff',
+};
+
+/** Purple-toned stages and a neutral shade for sleep without a recorded stage. */
 export const SLEEP_STAGE_COLORS = {
-  deep: '#184f95',
-  light: '#2a78d6',
-  rem: '#6da7ec',
-  awake: '#b7d3f6',
+  deep: '#6b65ca',
+  light: '#a39bff',
+  rem: '#dec6ff',
+  unknown: '#75839c',
 };
 
 export const FONT_FAMILY = 'Inter';

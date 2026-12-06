@@ -29,16 +29,43 @@ export function loadConfig(env: Env = process.env): Config {
 
   const botToken = required('TELEGRAM_BOT_TOKEN');
   const webhookSecret = required('TELEGRAM_WEBHOOK_SECRET');
-  const allowedUserId = Number(required('ALLOWED_TELEGRAM_USER_ID'));
-  if (env.ALLOWED_TELEGRAM_USER_ID && !Number.isInteger(allowedUserId)) {
-    problems.push('ALLOWED_TELEGRAM_USER_ID must be a number');
+  if (webhookSecret && !/^[A-Za-z0-9_-]{1,256}$/.test(webhookSecret)) {
+    problems.push('TELEGRAM_WEBHOOK_SECRET may contain only letters, digits, hyphens and underscores (1–256 characters)');
+  }
+  const userId = required('ALLOWED_TELEGRAM_USER_ID');
+  const allowedUserId = Number(userId);
+  if (userId && (!/^[1-9]\d*$/.test(userId) || !Number.isSafeInteger(allowedUserId))) {
+    problems.push('ALLOWED_TELEGRAM_USER_ID must be a positive integer');
   }
 
+  const portValue = env.PORT?.trim();
+  const port = portValue ? Number(portValue) : 3000;
+  if (portValue && (!/^\d+$/.test(portValue) || !Number.isInteger(port) || port < 1 || port > 65_535)) {
+    problems.push('PORT must be an integer between 1 and 65535');
+  }
+
+  const httpsUrl = (name: string): string | undefined => {
+    const value = env[name]?.trim();
+    if (!value) return undefined;
+    try {
+      const url = new URL(value);
+      if (!value.startsWith('https://') || url.username || url.password || value.includes('?') || value.includes('#')) {
+        throw new Error('Invalid URL');
+      }
+      return url.href.replace(/\/+$/, '');
+    } catch {
+      problems.push(`${name} must be an HTTPS URL without credentials, a query or a fragment`);
+      return undefined;
+    }
+  };
+
+  const publicUrl = httpsUrl('PUBLIC_URL');
+  const proxyUrl = httpsUrl('GARMIN_PROXY_URL');
   let garmin: GarminAccess;
   if (env.GARMIN_PROXY_URL?.trim()) {
     garmin = {
       kind: 'proxy',
-      url: env.GARMIN_PROXY_URL.trim().replace(/\/+$/, ''),
+      url: proxyUrl ?? '',
       secret: required('GARMIN_PROXY_SECRET'),
     };
   } else {
@@ -53,8 +80,8 @@ export function loadConfig(env: Env = process.env): Config {
   }
 
   return {
-    port: Number(env.PORT) || 3000,
-    publicUrl: env.PUBLIC_URL?.trim().replace(/\/+$/, '') || undefined,
+    port,
+    publicUrl,
     telegram: { botToken, webhookSecret, allowedUserId },
     garmin,
   };

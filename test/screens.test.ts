@@ -16,8 +16,8 @@ test('day screen shows the date, steps with progress, and vitals', async () => {
   assert.match(text, /▰▰▰▰▰▰▰▰▰▰ 122% ✅/);
   assert.match(text, /Пульс спокою — <b>51<\/b> уд\/хв · діапазон 50–122/);
   assert.match(text, /Стрес — <b>26<\/b> · низький/);
-  assert.match(text, /Body Battery — <b>28–80<\/b> · зараз 41/);
-  assert.match(text, /Оновлено 18:05/, 'footer uses Kyiv time');
+  assert.match(text, /Body Battery — <b>28–80<\/b> · останнє 41/);
+  assert.match(text, /Переглянуто 18:05/, 'footer uses Kyiv time');
 });
 
 test('day screen reads "no data" when nothing is synced yet', async () => {
@@ -43,7 +43,7 @@ test('hrv screen translates the status and shows the personal range', async () =
   const text = await render('hrv');
   assert.match(text, /Минула ніч — <b>46<\/b> мс/);
   assert.match(text, /Статус — <b>Збалансований<\/b>/);
-  assert.match(text, /Норма для вас — 44–56 мс/);
+  assert.match(text, /Ваш діапазон Garmin — 44–56 мс/);
 });
 
 test('hrv screen reads "no data" on a 204 day', async () => {
@@ -53,8 +53,8 @@ test('hrv screen reads "no data" on a 204 day', async () => {
 
 test('activities screen names workouts by type, in Ukrainian', async () => {
   const text = plain(await render('act'));
-  assert.match(text, /🚣 <b>Веслування в залі<\/b>/);
-  assert.match(text, /🚶 <b>Ходьба<\/b>/);
+  assert.match(text, /🚣 <b>1\. Веслування в залі<\/b>/);
+  assert.match(text, /🚶 <b>2\. Ходьба<\/b>/);
   assert.match(text, /17 хв/);
   assert.match(text, /2 год/);
   assert.match(text, /11,07 км/);
@@ -65,6 +65,6 @@ test('activities screen escapes the name of an unknown activity type', async () 
   const [first] = activities;
   assert.ok(first);
   const odd = { ...first, activityType: { typeKey: 'underwater_hockey' }, activityName: 'A <b> & C' };
-  const text = await render('act', stubApi({ recentActivities: async () => [odd] }));
+  const text = await render('act', stubApi({ activitiesBetween: async () => [odd] }));
   assert.match(text, /A &lt;b&gt; &amp; C/);
 });

@@ -1,7 +1,7 @@
-import { createPlot, createScale, slotCenters, xLabels, yAxis } from './plot.ts';
+import { createPlot, createScale, plotSurface, slotCenters, xLabels, yAxis } from './plot.ts';
 import type { XLabel } from './plot.ts';
 import { barPath, card, legend, path, rect, text } from './svg.ts';
-import { COLORS } from './theme.ts';
+import { ACCENTS, COLORS } from './theme.ts';
 
 export interface StackedSeries {
   name: string;
@@ -41,7 +41,8 @@ export function stackedChartSvg(spec: StackedChartSpec): string {
   const barWidth = Math.min(MAX_BAR_WIDTH, (plot.width / slotCount) * 0.5);
   const labelled = new Set<number>([spec.highlightIndex, totals.indexOf(Math.max(...known))]);
 
-  let body = legend(spec.series, 76) + yAxis(plot, scale, spec.formatTick);
+  let body = legend(spec.series, 76) + plotSurface(plot, centers, spec.highlightIndex, ACCENTS.sleep) +
+    yAxis(plot, scale, spec.formatTick);
 
   totals.forEach((total, i) => {
     const x = (centers[i] ?? 0) - barWidth / 2;
@@ -78,5 +79,5 @@ export function stackedChartSvg(spec: StackedChartSpec): string {
   });
 
   body += xLabels(plot, centers, spec.labels, spec.highlightIndex);
-  return card(spec.title, spec.subtitle, body);
+  return card(spec.title, spec.subtitle, body, ACCENTS.sleep);
 }

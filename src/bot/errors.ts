@@ -1,43 +1,49 @@
+import { GrammyError, HttpError } from 'grammy';
 import type { Context, MiddlewareFn } from 'grammy';
-import { escapeHtml } from '../ui/html.ts';
-import { GARMIN_FAILED } from '../ui/strings.ts';
+import { GarminError } from '../garmin/client.ts';
+import { REQUEST_FAILED, GARMIN_FAILED } from '../ui/strings.ts';
 
-/** Telegram limits the text of a callback alert to 200 characters */
-const ALERT_LIMIT = 190;
+const answered = new WeakSet<Context>();
 
-/** Tells the user what went wrong; as a pop-up if they pressed a button, else as a message. */
-async function notifyUser(ctx: Context, error: unknown): Promise<void> {
-  const reason = error instanceof Error ? error.message : String(error);
-
-  if (ctx.callbackQuery) {
-    try {
-      await ctx.answerCallbackQuery({
-        text: `${GARMIN_FAILED}: ${reason}`.slice(0, ALERT_LIMIT),
-        show_alert: true,
-      });
-      return;
-    } catch {
-      // Already answered (e.g. the chart toast): fall back to a normal message
-    }
-  }
-  await ctx.reply(`${GARMIN_FAILED}\n<code>${escapeHtml(reason)}</code>`, { parse_mode: 'HTML' });
+export async function acknowledge(ctx: Context, options?: Parameters<Context['answerCallbackQuery']>[0]): Promise<void> {
+  await ctx.answerCallbackQuery(options);
+  answered.add(ctx);
 }
 
-/**
- * Outermost middleware: turns any handler failure into a message for the user.
- * grammY's `bot.catch` is not used because webhook updates bypass it: the error
- * would reach Express as a 500 and Telegram would retry the same update forever.
- */
+/** Never log raw upstream payloads or Telegram request objects with private message text. */
+export function errorKind(error: unknown): string {
+  if (error instanceof GarminError) {
+    return `Garmin ${error.status === 0 ? 'transport error' : error.status < 300 ? 'invalid response' : error.status}`;
+  }
+  if (error instanceof GrammyError) return `Telegram ${error.error_code}`;
+  if (error instanceof HttpError) return 'Telegram transport error';
+  return 'Unexpected error';
+}
+
+async function notifyUser(ctx: Context, error: unknown): Promise<void> {
+  const text = error instanceof GarminError ? GARMIN_FAILED : REQUEST_FAILED;
+  if (ctx.callbackQuery && !answered.has(ctx)) {
+    try {
+      await acknowledge(ctx, { text, show_alert: true });
+      return;
+    } catch {
+      // A callback can expire while Garmin is loading.
+    }
+  }
+  if (ctx.chat?.type === 'private') await ctx.reply(text);
+}
+
+/** Webhook updates bypass grammY's bot.catch; turn failures into safe user messages here. */
 export function reportErrors(): MiddlewareFn<Context> {
   return async (ctx, next) => {
     try {
       await next();
     } catch (error) {
-      console.error(error);
+      console.error('Bot update failed:', errorKind(error));
       try {
         await notifyUser(ctx, error);
       } catch (notifyError) {
-        console.error('Could not report the error to the user:', notifyError);
+        console.error('Could not notify user:', errorKind(notifyError));
       }
     }
   };

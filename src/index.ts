@@ -1,5 +1,6 @@
 import type { Bot } from 'grammy';
 import { createBot } from './bot/bot.ts';
+import { errorKind } from './bot/errors.ts';
 import { loadConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { createGarminApi } from './garmin/api.ts';
@@ -19,18 +20,24 @@ async function registerWithTelegram(bot: Bot, config: Config): Promise<void> {
       secret_token: config.telegram.webhookSecret,
       allowed_updates: ['message', 'callback_query'],
     });
-    console.log(`Telegram webhook set to ${url}`);
+    console.log('Telegram webhook registered');
   }
 }
 
 const config = loadConfig();
-const api = createGarminApi(createGarminClient(config.garmin));
-const bot = createBot(config, { api, reports: createReports(api) });
-await bot.init();
+const client = createGarminClient(config.garmin);
+const api = createGarminApi(client);
+const bot = createBot(config, { api, freshApi: createGarminApi(client, true), reports: createReports(api) });
+try {
+  await bot.init();
+} catch (error) {
+  console.error('Could not initialize Telegram:', errorKind(error));
+  process.exit(1);
+}
 
 createServer(bot, config).listen(config.port, () => {
   console.log(`Server running on port ${config.port}`);
-  registerWithTelegram(bot, config).catch((err) => {
-    console.error('Failed to register with Telegram:', err.message);
+  registerWithTelegram(bot, config).catch((error) => {
+    console.error('Failed to register with Telegram:', errorKind(error));
   });
 });
